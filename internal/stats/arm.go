@@ -36,6 +36,8 @@ var armCores = map[[2]string]coreKind{
 	{"0x41", "0xd0b"}: {"ARM", "Cortex-A76", 40},
 	{"0x41", "0xd0d"}: {"ARM", "Cortex-A77", 45},
 	{"0x41", "0xd41"}: {"ARM", "Cortex-A78", 50},
+	// A Jetson Orin's cores.
+	{"0x41", "0xd42"}: {"ARM", "Cortex-A78AE", 50},
 	{"0x41", "0xd4b"}: {"ARM", "Cortex-A78C", 52},
 	{"0x41", "0xd44"}: {"ARM", "Cortex-X1", 55},
 	{"0x41", "0xd87"}: {"ARM", "Cortex-A725", 60},
@@ -59,6 +61,8 @@ var socNames = map[string]string{
 	"rockchip,rk3582":  "Rockchip RK3582",
 	"rockchip,rk3576":  "Rockchip RK3576",
 	"rockchip,rk3399":  "Rockchip RK3399",
+	// A Jetson Orin (internal/jetson).
+	"nvidia,tegra234": "NVIDIA Orin",
 }
 
 // CoreName is a core type's name ("Cortex-A76"), or "core <impl>/<part>" for

@@ -1,6 +1,6 @@
 # GPU Marketplace
 
-A P2P GPU marketplace agent that lets you list your server for others to rent: a GPU server, a machine without a GPU, a DGX Spark, or two DGX Sparks cabled together and rented as one. The agent registers your host with a one-time code, keeps a reverse SSH tunnel to the nearest relay, checks whether the machine can host a rental safely, and runs rentals in isolated microVMs.
+A P2P GPU marketplace agent that lets you list your server for others to rent: a GPU server, a machine without a GPU, a DGX Spark, two DGX Sparks cabled together and rented as one, or an NVIDIA Jetson Orin. The agent registers your host with a one-time code, keeps a reverse SSH tunnel to the nearest relay, checks whether the machine can host a rental safely, and runs rentals in isolated microVMs.
 
 > **Status: a machine is offered to renters only after it has proven it can host.** The agent carries its own microVM runtime (QEMU/KVM, GPU passthrough over VFIO, a per-rental encrypted disk). A machine reports *ready* only when every hosting check passes **and** it has passed a real test boot on its own hardware; until then the marketplace neither shows it to renters nor accepts orders for it. Since v0.2.0 the agent does the setup that gets it there by itself once the machine is linked -- see [Automatic setup after linking](#automatic-setup-after-linking) -- and hosts [machines without a GPU](#hosting-a-machine-without-a-gpu) and [linked pairs of DGX Sparks](#linked-pairs-two-dgx-sparks-rented-as-one) too. Up to v0.1.5 the agent answered rental requests with a stub that reported success and created nothing; that stub is gone. See [Can this machine host a rental?](#can-this-machine-host-a-rental)
 
@@ -650,6 +650,45 @@ wait: the automatic setup installs the runtime, builds the rental image (no NVID
 driver) and runs a test rental. `sudo gpu-agent status` shows how far it is, and
 anything it cannot fix by itself — a kernel without KVM, a too-small disk — with what
 to do about it.
+
+## NVIDIA Jetson Orin: rented as a hardened container
+
+A Jetson Orin (AGX Orin, Orin NX or Orin Nano) rents its GPU. The GPU is part of the
+SoC and sits on no PCI bus, so no microVM can be given it; like a
+[DGX Spark](#dgx-spark-rented-as-a-hardened-container-v024), a Jetson Orin is rented as
+a **hardened container** sharing the GPU from the Jetson's own driver. The agent finds
+this by itself from the device tree; there is nothing to set.
+
+**What it needs:**
+
+- **JetPack 7.2 or later** (Jetson Linux R39, Ubuntu 24.04). JetPack 6 is Ubuntu 22.04,
+  whose podman (3.4) cannot give a container a GPU over CDI; `gpu-agent check` says so
+  and names the release the Jetson runs. Flash JetPack 7.2 and the agent carries on by
+  itself.
+- The NVIDIA Container Toolkit, from JetPack's own repository (the automatic setup
+  installs it, and podman, if they are missing). The agent writes the GPU's CDI spec in
+  the toolkit's csv mode, from Jetson Linux's own lists of the GPU's device nodes and
+  libraries, at every start and before every rental.
+- At least 40 GB free on non-removable storage, as for any ARM board: on a Jetson with
+  a small eMMC, an NVMe drive.
+
+**What a renter gets.** The module's cores (the rental's share, as on any machine), a
+part of its memory, the encrypted disk, and the GPU through CUDA from the host's
+driver; the renter installs the CUDA userspace they want (JetPack 7's containers, or
+CUDA 13 for arm64). The GPU has no memory of its own: the marketplace shows the
+module's memory as one pool. The GPU's device nodes belong to a group (video, render)
+rather than to everyone, so each such host group is mapped onto the same id inside the
+rental's user namespace and the renter is put in it; no other host id is mapped, and
+never the host's root user or group. A node only root can open is reported by
+`gpu-agent check`.
+
+**The test boot** proves the GPU with CUDA itself, as the renter: the probe loads the
+host's `libcuda` given over CDI, initialises it and lists the device (nvidia-smi on a
+Jetson does not describe its GPU). The GPU stays the host's throughout: the desktop,
+if the Jetson runs one, stays up, and a rental waits only for memory the host is using.
+
+A Jetson Xavier (tegra194) or Thor (tegra264) is recognised and told it cannot host:
+only the Orin is rented.
 
 ## Linked pairs: two DGX Sparks rented as one
 

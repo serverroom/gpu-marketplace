@@ -49,6 +49,14 @@ type ContainerRuntime struct {
 	// Windows, the Windows machine's own LAN address and gateway, which the
 	// Linux inside WSL does not see as its networks.
 	extraProbes []string
+	// gpuGroups are the host groups a Jetson's GPU nodes belong to: each is
+	// mapped onto the same id in the rental's user namespace and the renter
+	// joins it (container_jetson.go). Empty on every other machine.
+	gpuGroups []int
+	// jetson: the GPU is a Jetson's. The test boot's probe runs as the renter,
+	// whose groups open the GPU, and proves it with CUDA itself: nvidia-smi
+	// on a Jetson does not describe its GPU.
+	jetson bool
 	// release lets the machine go once the rental is gone (holder).
 	release func()
 	// guardFor and guardCgroup are the container last looked at and its cgroup
@@ -75,6 +83,13 @@ type holder interface{ Hold() (release func()) }
 // blocked, beyond the ones this Linux's own routes name.
 func (rt *ContainerRuntime) AddProbes(probes ...string) {
 	rt.extraProbes = append(rt.extraProbes, probes...)
+}
+
+// SetJetson makes this the runtime of a Jetson, whose GPU nodes belong to the
+// host groups gids (container_jetson.go).
+func (rt *ContainerRuntime) SetJetson(gids []int) {
+	rt.gpuGroups = append([]int(nil), gids...)
+	rt.jetson = true
 }
 
 // NewContainer builds a container runtime.
@@ -271,7 +286,12 @@ func (rt *ContainerRuntime) runArgs(name, akFile, volume, resolv, seccomp string
 		// The default (1024) leaves sshd's privsep group (gid 65534, "nogroup")
 		// unmapped, so its pre-auth setgroups() fails with EINVAL and the
 		// connection resets. container-root is still an unprivileged host uid.
-		"--userns=auto:size=65536",
+		//
+		// On a Jetson each host group its GPU nodes belong to is mapped onto the
+		// same id inside, and the entrypoint puts the renter in it: the nodes
+		// are a group's, not open to all (container_jetson.go). No other host
+		// id is ever mapped, and never the host's root user or group.
+		"--userns=auto:size=65536" + gidMappings(rt.gpuGroups),
 		"--security-opt=no-new-privileges",
 		// No new user namespaces inside the rental (seccomp.go).
 		"--security-opt=seccomp=" + seccomp,
@@ -305,6 +325,9 @@ func (rt *ContainerRuntime) runArgs(name, akFile, volume, resolv, seccomp string
 		// container can create and own the renter's files on it (without idmap
 		// the volume appears owned by an unmapped uid and is unwritable).
 		"--mount", "type=bind,src=" + volume + ",dst=/home/renter,idmap",
+	}
+	if len(rt.gpuGroups) > 0 {
+		args = append(args, "--env", "GPUAGENT_GPU_GIDS="+gidList(rt.gpuGroups))
 	}
 	if mb := rt.spec.GuestMemoryMB(); mb > 0 {
 		// The same figure for memory and memory+swap: none of the renter's pages
@@ -447,7 +470,15 @@ func (rt *ContainerRuntime) attachVeth(name string) (string, error) {
 // `timeout` exits 124 when nothing answered, a refused/answered connection is
 // REACHED). Running it after the container's network is up, over exec, avoids
 // racing sshd for the container's stdout.
-func probeScript(probes []string) string {
+//
+// cuda adds a CUDA probe (a Jetson's): it asks the driver itself, through
+// libcuda, for the devices it can use, so the GPU is proven by what a
+// renter's program would do with it. It prints CUDA rows, or CUDAFAIL.
+func probeScript(probes []string, cuda bool) string {
+	cudaProbe := ""
+	if cuda {
+		cudaProbe = cudaProbeScript
+	}
 	return `MARK=GPUAGENT-SELFTEST
 say() { echo "$MARK $*"; }
 say BEGIN
@@ -458,7 +489,7 @@ if command -v nvidia-smi >/dev/null 2>&1; then
     say "NVSMIFAIL $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-300)"
   fi
 fi
-# curl's connect timeout is in-process (non-blocking connect + poll), so it is
+` + cudaProbe + `# curl's connect timeout is in-process (non-blocking connect + poll), so it is
 # reliably bounded -- unlike bash /dev/tcp + timeout, whose signal delivery is
 # not dependable under 'podman exec'. curl exit 28 is a connect timeout: the
 # fence dropped the packet, so the target is BLOCKED. Anything else (a reply, a
@@ -627,3 +658,39 @@ func (rt *ContainerRuntime) killContainer(name string) bool {
 	// `inspect` errors when the container no longer exists: that is success.
 	return err != nil || strings.TrimSpace(out) == ""
 }
+
+// cudaProbeScript asks libcuda (the host's, given over CDI) for the devices it
+// can use, as the renter: cuInit, the device count, each one's name and
+// memory. A row reads "CUDA <index>, <name>, <MiB>"; a failure "CUDAFAIL <why>".
+const cudaProbeScript = `if command -v python3 >/dev/null 2>&1; then
+  python3 - <<'PY' 2>&1 | while IFS= read -r line; do say "$line"; done
+import ctypes
+try:
+    cuda = ctypes.CDLL("libcuda.so.1")
+except OSError as e:
+    print("CUDAFAIL libcuda.so.1 could not be loaded: %s" % str(e)[:200])
+    raise SystemExit
+r = cuda.cuInit(0)
+if r != 0:
+    print("CUDAFAIL cuInit returned %d" % r)
+    raise SystemExit
+n = ctypes.c_int(0)
+r = cuda.cuDeviceGetCount(ctypes.byref(n))
+if r != 0 or n.value == 0:
+    print("CUDAFAIL cuDeviceGetCount returned %d with %d devices" % (r, n.value))
+    raise SystemExit
+for i in range(n.value):
+    dev = ctypes.c_int(0)
+    name = ctypes.create_string_buffer(256)
+    mem = ctypes.c_size_t(0)
+    if cuda.cuDeviceGet(ctypes.byref(dev), i) != 0 or cuda.cuDeviceGetName(name, 256, dev) != 0:
+        print("CUDAFAIL device %d could not be read" % i)
+        continue
+    cuda.cuDeviceTotalMem_v2(ctypes.byref(mem), dev)
+    label = name.value.decode("ascii", "replace").replace(",", " ")
+    print("CUDA %d, %s, %d" % (i, label, mem.value // (1024 * 1024)))
+PY
+else
+  say "CUDAFAIL python3 is missing from the rental image"
+fi
+`

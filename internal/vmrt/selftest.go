@@ -37,9 +37,13 @@ type SerialReport struct {
 	PCI       []GuestPCI
 	NVSMI     []NVSMIRow
 	NVSMIFail string
-	Internet  string // "ok", "fail", or "" when never reported
-	Blocked   []string
-	Reached   []string
+	// CUDA are the devices libcuda itself listed in a container (a Jetson's
+	// probe), as NVSMI rows by index; CUDAFail why it could not.
+	CUDA     []NVSMIRow
+	CUDAFail string
+	Internet string // "ok", "fail", or "" when never reported
+	Blocked  []string
+	Reached  []string
 	// What the VM found of its own lockdown (secureboot.go): Secure Boot "on"
 	// or "off", the kernel's lockdown mode ("none", "integrity",
 	// "confidentiality"), and whether root could open the machine's memory
@@ -149,6 +153,22 @@ func parseNVSMI(rest string) (NVSMIRow, bool) {
 	return row, row.BDF != ""
 }
 
+// parseCUDA reads a CUDA probe's row, "<index>, <name>, <MiB>" (probeScript);
+// its device is named "cuda:<index>" where nvidia-smi's has a PCI address.
+func parseCUDA(rest string) (NVSMIRow, bool) {
+	first, last := strings.Index(rest, ","), strings.LastIndex(rest, ",")
+	if first < 0 || last <= first {
+		return NVSMIRow{}, false
+	}
+	index := strings.TrimSpace(rest[:first])
+	if _, err := strconv.Atoi(index); err != nil {
+		return NVSMIRow{}, false
+	}
+	row := NVSMIRow{BDF: "cuda:" + index, Name: strings.TrimSpace(rest[first+1 : last])}
+	row.MemoryMB, _ = strconv.Atoi(strings.TrimSpace(rest[last+1:]))
+	return row, true
+}
+
 // ParseSerial reads the self-test marker lines out of a serial log. The log
 // also holds firmware and kernel output, so only marker lines count.
 func ParseSerial(log string) SerialReport {
@@ -176,6 +196,14 @@ func ParseSerial(log string) SerialReport {
 			}
 		case "NVSMIFAIL":
 			rep.NVSMIFail = rest
+		case "CUDA":
+			if row, ok := parseCUDA(rest); ok {
+				rep.CUDA = append(rep.CUDA, row)
+			}
+		case "CUDAFAIL":
+			if rep.CUDAFail == "" {
+				rep.CUDAFail = rest
+			}
 		case "INTERNET":
 			rep.Internet = rest
 		case "BLOCKED":

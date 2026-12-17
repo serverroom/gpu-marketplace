@@ -130,6 +130,13 @@ func Collect() (*SystemStats, error) {
 
 // collectGPUs tries all GPU detection methods.
 func collectGPUs() []GPUInfo {
+	// A Jetson Orin's GPU sits on no PCI bus and is the one a rental gets
+	// (gpu_jetson.go); nvidia-smi on a Jetson does not describe it.
+	if runtime.GOOS == "linux" && runtime.GOARCH == "arm64" {
+		if gpus := jetsonGPUs(pcidev.OS{}); len(gpus) > 0 {
+			return gpus
+		}
+	}
 	// Try NVIDIA first. On Linux the processor's own GPU is listed too,
 	// marked integrated (gpu_integrated.go).
 	gpus, err := collectNVIDIA()

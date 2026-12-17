@@ -107,7 +107,16 @@ func EvaluateContainer(rep SerialReport, expectGPU bool, gpuCount int, probes []
 	if !sshOpened {
 		add("the container's SSH port never opened, so a renter could not have logged in")
 	}
-	if expectGPU {
+	if expectGPU && (len(rep.CUDA) > 0 || rep.CUDAFail != "") {
+		// A Jetson's GPU, proven by CUDA itself (probeScript).
+		if len(rep.CUDA) < gpuCount {
+			if rep.CUDAFail != "" {
+				add("CUDA could not use the GPU in the container: %s", rep.CUDAFail)
+			} else {
+				add("CUDA in the container saw %d of %d GPUs over CDI", len(rep.CUDA), gpuCount)
+			}
+		}
+	} else if expectGPU {
 		if rep.NVSMIFail != "" {
 			add("nvidia-smi failed in the container: %s", rep.NVSMIFail)
 		} else if len(rep.NVSMI) < gpuCount {
@@ -195,7 +204,14 @@ func (rt *ContainerRuntime) SelfTestContext(ctx context.Context, version string)
 	// Run the probe inside the live container and read its markers (its output
 	// is captured whether or not exec reports an error). Bounded by `timeout` so
 	// a wedged probe can never hang the agent.
-	out, _ := rt.h.Output("timeout", "120", "podman", "exec", name, "bash", "-c", probeScript(probes))
+	// A Jetson's probe runs as the renter: the GPU's nodes open to the groups
+	// the renter is in, and the probe is to prove what a renter gets.
+	probe := []string{"120", "podman", "exec"}
+	if rt.jetson {
+		probe = append(probe, "--user", "renter")
+	}
+	probe = append(probe, name, "bash", "-c", probeScript(probes, rt.jetson))
+	out, _ := rt.h.Output("timeout", probe...)
 	rep := ParseSerial(out)
 
 	stopped := ctx.Err() != nil

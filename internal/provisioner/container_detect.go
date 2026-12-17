@@ -102,6 +102,9 @@ func containerReasons(h vmrt.Host, spec vmrt.Spec, version string, findings []Fi
 		findings = append(findings, Finding{Kind: kind, Text: fmt.Sprintf(format, a...)})
 	}
 	apt := AptDistro(h)
+	// A Jetson's GPU is not one nvidia-smi describes: its spec and nodes are
+	// checked by vmrt.ContainerCDIProblem's Jetson branch instead.
+	tegra := vmrt.IsTegra(h)
 	// The container runtime and the tools the rental needs.
 	tools := []string{"podman", "nsenter", "cryptsetup", "mkfs.ext4", "mount", "ip", "nft"}
 	var missing []string
@@ -126,10 +129,10 @@ func containerReasons(h vmrt.Host, spec vmrt.Spec, version string, findings []Fi
 	if _, err := h.LookPath("nvidia-ctk"); gpu && err != nil && !h.Exists("/etc/cdi/nvidia.yaml") && !h.Exists("/var/run/cdi/nvidia.yaml") {
 		add(ReasonTools, "the NVIDIA Container Toolkit (nvidia-ctk) and its CDI spec are missing, so the GPU cannot be shared into a container; install nvidia-container-toolkit and run 'nvidia-ctk cdi generate'")
 	}
-	if why := NVIDIADriverMismatch(h); gpu && why != "" {
+	if why := NVIDIADriverMismatch(h); gpu && !tegra && why != "" {
 		// Before the next check: it is why nvidia-smi lists nothing, and the fix is a reboot (nvidiadriver.go).
 		add(ReasonHuman, "%s", why)
-	} else if gpu && len(vmrt.CDIDeviceRefs(h)) == 0 {
+	} else if gpu && !tegra && len(vmrt.CDIDeviceRefs(h)) == 0 {
 		add(ReasonHuman, "nvidia-smi does not list a usable GPU, so none can be shared into a container")
 	}
 	// The CDI spec names the GPU's DRM nodes by number, which can change from

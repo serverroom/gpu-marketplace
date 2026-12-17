@@ -50,6 +50,8 @@ func printCapability(c control.Capability) {
 			detail = append(detail, "the host's driver, shared into the container")
 		case c.Kind == provisioner.KindContainerWSL:
 			detail = append(detail, "the Windows driver, shared into the container through WSL 2")
+		case c.Kind == provisioner.KindContainerJetson:
+			detail = append(detail, "the Jetson's own driver, shared into the container")
 		case g.Driver != "":
 			detail = append(detail, "driver "+g.Driver+" in the VM")
 		default:
@@ -259,6 +261,8 @@ func runCheck(svc service.Service, args []string) {
 		tenant = "a hardened container"
 	case provisioner.KindContainerWSL:
 		tenant = "a hardened container inside the agent's own WSL 2 VM,"
+	case provisioner.KindContainerJetson:
+		tenant = "a hardened container sharing the Jetson's GPU,"
 	}
 	fmt.Println("While rented, the tenant runs in " + tenant + " attached only to the " + netguard.Bridge +
 		" bridge, behind one nftables table (inet " + netguard.Table + ") that the agent loads and reads back before booting anything. It blocks:")

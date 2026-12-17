@@ -537,7 +537,8 @@ func (p *Provisioner) SelfInstalls() bool {
 func (p *Provisioner) IsContainer() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.capability.Kind == KindContainer || p.capability.Kind == KindContainerWSL || p.capability.Kind == KindContainerVM
+	return p.capability.Kind == KindContainer || p.capability.Kind == KindContainerWSL || p.capability.Kind == KindContainerVM ||
+		p.capability.Kind == KindContainerJetson
 }
 
 // RuntimeSpec is the spec of whichever runtime backs this machine -- the

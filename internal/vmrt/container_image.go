@@ -9,7 +9,7 @@ import (
 // ContainerImageRef is the base image a container rental runs -- the container
 // analog of the golden disk. Bumped when the entrypoint below changes, so a
 // stale image is rebuilt.
-const ContainerImageRef = "localhost/gpu-agent-rental:6"
+const ContainerImageRef = "localhost/gpu-agent-rental:7"
 
 // containerBaseImage is what the rental image is built from. The NVIDIA driver
 // and nvidia-smi come from the host at run time over CDI, so a plain Ubuntu
@@ -32,6 +32,18 @@ install -d -m 700 -o renter -g renter /home/renter/.ssh 2>/dev/null || true
 if [ -f /run/renter/authorized_keys ]; then
   install -m 600 -o renter -g renter /run/renter/authorized_keys /home/renter/.ssh/authorized_keys
 fi
+# A Jetson's GPU nodes are a group's (video, render), not open to all: the
+# agent maps each such host group onto the same id in this container and
+# names them here, and the renter joins each one (container_jetson.go).
+for g in ${GPUAGENT_GPU_GIDS:-}; do
+  case "$g" in ''|*[!0-9]*|0) continue ;; esac
+  name=$(getent group "$g" | cut -d: -f1)
+  if [ -z "$name" ]; then
+    name="gpu$g"
+    groupadd -g "$g" "$name" 2>/dev/null || continue
+  fi
+  usermod -aG "$name" renter 2>/dev/null || true
+done
 mkdir -p /run/sshd /run/hostkeys
 for t in rsa ecdsa ed25519; do
   [ -f /run/hostkeys/ssh_host_${t}_key ] || ssh-keygen -q -t "$t" -N "" -f /run/hostkeys/ssh_host_${t}_key </dev/null

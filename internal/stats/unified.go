@@ -12,10 +12,11 @@ import "strings"
 // carry real HBM that nvidia-smi does report, so they are not unified here. A
 // GPU that reports no memory and is not on this list is treated as a GPU whose
 // memory cannot be read, not guessed at.
-var unifiedMemoryModels = []string{"gb10"}
+var unifiedMemoryModels = []string{"gb10", "jetson"}
 
 // IsUnifiedMemoryModel reports whether a GPU model name is a known
-// unified-memory part (NVIDIA GB10: DGX Spark, ASUS Ascent GX10, HP ZGX Nano).
+// unified-memory part (NVIDIA GB10: DGX Spark, ASUS Ascent GX10, HP ZGX Nano;
+// a Jetson Orin module).
 func IsUnifiedMemoryModel(model string) bool {
 	m := strings.ToLower(model)
 	for _, part := range unifiedMemoryModels {

@@ -32,7 +32,14 @@ func generateContainerCDI(h Host, log func(format string, args ...interface{})) 
 	}
 	_ = h.MkdirAll("/etc/cdi", 0755)
 	const path = containerCDIPath
-	if err := h.Run("nvidia-ctk", "cdi", "generate", "--format=json", "--output="+path); err != nil {
+	args := []string{"cdi", "generate", "--format=json", "--output=" + path}
+	if IsTegra(h) {
+		// A Jetson's spec is built from Jetson Linux's own lists of the GPU's
+		// nodes and libraries; the toolkit's mode detection has picked NVML on
+		// a Jetson before, which its GPU does not answer (container_jetson.go).
+		args = append(args, "--mode=csv")
+	}
+	if err := h.Run("nvidia-ctk", args...); err != nil {
 		return fmt.Errorf("generate CDI spec: %w", err)
 	}
 	data, err := h.ReadFile(path)
@@ -84,6 +91,10 @@ func RefreshContainerCDI(h Host, log func(format string, args ...interface{})) e
 // nvidia-cdi-refresh's own /var/run/cdi spec is left alone (podman before 5.0
 // cannot read its 0.7.0 fields); the agent's spec is the one it checks.
 func ContainerCDIProblem(h Host) string {
+	if IsTegra(h) {
+		// A Jetson's nodes are platform devices, never a PCI vendor's.
+		return JetsonCDIProblem(h)
+	}
 	data, err := h.ReadFile(containerCDIPath)
 	if err != nil {
 		return "the GPU's CDI spec (" + containerCDIPath + ") is missing; run 'sudo gpu-agent runtime prepare'"
@@ -186,6 +197,19 @@ func InstallContainerPackages(h Host, log func(format string, args ...interface{
 		if err := install(); err != nil {
 			return fmt.Errorf("install container packages: %w", err)
 		}
+	}
+	if _, err := h.LookPath("nvidia-ctk"); err != nil && IsTegra(h) {
+		// A Jetson takes the toolkit from JetPack's own repository, already in
+		// its sources: the generic one's build knows nothing of Jetson Linux's
+		// device lists, and would replace JetPack's.
+		if log != nil {
+			log("installing the NVIDIA Container Toolkit from JetPack's repository")
+		}
+		_ = h.Run("apt-get", "update", "-q")
+		if err := h.Run("apt-get", "install", "-y", "-q", "nvidia-container-toolkit"); err != nil {
+			return fmt.Errorf("install nvidia-container-toolkit from JetPack's repository (is the Jetson's apt source repo.download.nvidia.com/jetson still listed?): %w", err)
+		}
+		return nil
 	}
 	if _, err := h.LookPath("nvidia-ctk"); err != nil {
 		if log != nil {

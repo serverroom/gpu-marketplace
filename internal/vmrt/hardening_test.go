@@ -249,7 +249,7 @@ func TestTheRentalImage(t *testing.T) {
 			t.Errorf("Dockerfile lacks %q", p)
 		}
 	}
-	if ContainerImageRef != "localhost/gpu-agent-rental:6" {
+	if ContainerImageRef != "localhost/gpu-agent-rental:7" {
 		t.Errorf("image ref %s: a changed image needs a new tag", ContainerImageRef)
 	}
 	h := fakehost.New()

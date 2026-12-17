@@ -16,6 +16,7 @@ import (
 	"github.com/serverroom/gpu-marketplace/internal/control"
 	"github.com/serverroom/gpu-marketplace/internal/direct"
 	"github.com/serverroom/gpu-marketplace/internal/interconnect"
+	"github.com/serverroom/gpu-marketplace/internal/jetson"
 	"github.com/serverroom/gpu-marketplace/internal/netguard"
 	"github.com/serverroom/gpu-marketplace/internal/pcidev"
 	"github.com/serverroom/gpu-marketplace/internal/register"
@@ -355,6 +356,15 @@ func Detect(h vmrt.Host, goos, arch, dataDir, version string) *Provisioner {
 	spec.Unified = rep.Unified
 	spec.Firmware = rep.Firmware
 	spec.DesktopOnDemand = rep.DesktopOnDemand
+
+	// An NVIDIA Jetson: its GPU is part of its SoC, on no PCI bus, and no
+	// microVM can be given it. An Orin rents as a container (jetson.go); any
+	// other Jetson is told why it cannot host.
+	if goos == "linux" && arch == "arm64" {
+		if b, ok := jetson.Read(h); ok {
+			return detectJetson(h, goos, arch, dataDir, version, spec.OneCoreType(), rep, b)
+		}
+	}
 
 	// A machine whose NVIDIA GPU cannot be passed through over VFIO at all -- a
 	// DGX Spark's GB10 before the signed nvgrace carries its id -- hosts the GPU
