@@ -42,8 +42,11 @@ type SerialReport struct {
 	CUDA     []NVSMIRow
 	CUDAFail string
 	Internet string // "ok", "fail", or "" when never reported
-	Blocked  []string
-	Reached  []string
+	// InternetTried is, for a failed internet check, each target tried and
+	// why it failed, for people: "1.1.1.1:443 (no answer)".
+	InternetTried []string
+	Blocked       []string
+	Reached       []string
 	// What the VM found of its own lockdown (secureboot.go): Secure Boot "on"
 	// or "off", the kernel's lockdown mode ("none", "integrity",
 	// "confidentiality"), and whether root could open the machine's memory
@@ -205,7 +208,7 @@ func ParseSerial(log string) SerialReport {
 				rep.CUDAFail = rest
 			}
 		case "INTERNET":
-			rep.Internet = rest
+			rep.Internet, rep.InternetTried = parseInternet(rest)
 		case "BLOCKED":
 			rep.Blocked = append(rep.Blocked, rest)
 		case "REACHED":
@@ -520,7 +523,7 @@ func Evaluate(rep SerialReport, host []HostGPU, probes []string, sshOpened bool,
 		res.Notes = append(res.Notes, "nvidia-smi failed inside the VM: "+rep.NVSMIFail)
 	}
 	if rep.End && rep.Internet != "ok" {
-		add("the VM could not reach the internet")
+		add("%s", internetProblem("the VM", rep.InternetTried))
 	}
 	for _, t := range rep.Reached {
 		add("the VM reached %s, which the fence must block", t)

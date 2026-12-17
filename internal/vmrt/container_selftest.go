@@ -124,7 +124,7 @@ func EvaluateContainer(rep SerialReport, expectGPU bool, gpuCount int, probes []
 		}
 	}
 	if rep.End && rep.Internet != "ok" {
-		add("the container could not reach the internet")
+		add("%s", internetProblem("the container", rep.InternetTried))
 	}
 	for _, t := range rep.Reached {
 		add("the container reached %s, which the fence must block", t)

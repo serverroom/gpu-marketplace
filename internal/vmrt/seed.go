@@ -449,7 +449,10 @@ func selfTestScript(probes []string, gpu bool) (string, error) {
 	)
 	lines = append(lines,
 		"probe() { timeout \"$2\" bash -c \"exec 3<>/dev/tcp/${1%:*}/${1##*:}\" 2>/dev/null; echo $?; }",
-		"if [ \"$(probe 1.1.1.1:443 10)\" = 0 ]; then "+say+" '"+m+" INTERNET ok'; else "+say+" '"+m+" INTERNET fail'; fi",
+	)
+	lines = append(lines, strings.Split(strings.TrimRight(internetProbeShell(), "\n"), "\n")...)
+	lines = append(lines,
+		say+" \""+m+" INTERNET $(internet_probe)\"",
 		"for t in "+strings.Join(probes, " ")+"; do",
 		"  rc=$(probe \"$t\" 6)",
 		"  if [ \"$rc\" = 124 ]; then "+say+" \""+m+" BLOCKED $t\"; else "+say+" \""+m+" REACHED $t rc=$rc\"; fi",

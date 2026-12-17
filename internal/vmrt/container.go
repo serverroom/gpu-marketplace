@@ -494,7 +494,7 @@ fi
 # not dependable under 'podman exec'. curl exit 28 is a connect timeout: the
 # fence dropped the packet, so the target is BLOCKED. Anything else (a reply, a
 # refusal) means the packet got through, so it is REACHED.
-if curl -s -o /dev/null --connect-timeout 8 -m 12 http://1.1.1.1 2>/dev/null; then say 'INTERNET ok'; else say 'INTERNET fail'; fi
+` + internetProbeShell() + `say "INTERNET $(internet_probe)"
 for t in ` + strings.Join(probes, " ") + `; do
   curl -s -o /dev/null --connect-timeout 6 -m 8 "http://$t" 2>/dev/null
   ec=$?
