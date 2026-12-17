@@ -53,7 +53,7 @@ func TestInternetProbeChecksNamesCertificates(t *testing.T) {
 		if named == strings.Contains(line, " -k ") {
 			t.Errorf("curl call %q: -k must be used for addresses only", line)
 		}
-		if !strings.Contains(line, "--connect-timeout 4 -m 6") {
+		if !strings.Contains(line, "--connect-timeout 3 -m 5") {
 			t.Errorf("curl call %q is not bounded", line)
 		}
 	}

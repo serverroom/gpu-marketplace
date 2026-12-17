@@ -9,7 +9,7 @@ import (
 // The test boot's internet check. One address can be unreachable from a host's
 // network while the internet is fine (some ISPs and home routers swallow
 // 1.1.1.1), so the check tries several targets, over HTTPS, and passes on the
-// first that answers. Each gets a short, curl-bounded timeout (curl's own
+// first that answers (worst case 6 x 5 s). Each gets a short, curl-bounded timeout (curl's own
 // timeouts are in-process, so they hold under `podman exec` too, where bash's
 // /dev/tcp + timeout does not). Any HTTPS answer counts, whatever its status:
 // the point is that the guest got out, not what the site said. Nothing is sent
@@ -40,7 +40,7 @@ func internetProbeShell() string {
     host=${t#https://}; host=${host%%/*}
     if command -v curl >/dev/null 2>&1; then
       case "$host" in *[!0-9.]*) k="" ;; *) k="-k" ;; esac
-      curl -s $k -o /dev/null --connect-timeout 4 -m 6 "$t" 2>/dev/null
+      curl -s $k -o /dev/null --connect-timeout 3 -m 5 "$t" 2>/dev/null
       ec=$?
     else
       case "$host" in *[!0-9.]*) continue ;; esac

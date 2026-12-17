@@ -489,12 +489,12 @@ if command -v nvidia-smi >/dev/null 2>&1; then
     say "NVSMIFAIL $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-300)"
   fi
 fi
-` + cudaProbe + `# curl's connect timeout is in-process (non-blocking connect + poll), so it is
+` + cudaProbe + internetProbeShell() + `say "INTERNET $(internet_probe)"
+# curl's connect timeout is in-process (non-blocking connect + poll), so it is
 # reliably bounded -- unlike bash /dev/tcp + timeout, whose signal delivery is
 # not dependable under 'podman exec'. curl exit 28 is a connect timeout: the
 # fence dropped the packet, so the target is BLOCKED. Anything else (a reply, a
 # refusal) means the packet got through, so it is REACHED.
-` + internetProbeShell() + `say "INTERNET $(internet_probe)"
 for t in ` + strings.Join(probes, " ") + `; do
   curl -s -o /dev/null --connect-timeout 6 -m 8 "http://$t" 2>/dev/null
   ec=$?
