@@ -48,8 +48,15 @@ type Spec struct {
 	// tenth of a 64 GB machine, so a rental sized to the tenth would never
 	// find its memory free and the machine would read as busy forever.
 	OSReserveMB int
-	CPUs        int
-	DiskGB      int
+	// RentalMemoryMB is the host's own ceiling on a rental's memory (`gpu-agent
+	// setup --rental-memory-gb`), 0 for none. It only ever lowers what
+	// GuestMemoryMB gives: a laptop whose desktop uses more than the tenth it
+	// keeps would otherwise never find a rental's memory free and read as busy
+	// forever (chat 7677). Not on a unified-memory machine, whose rental memory
+	// is also its GPU's.
+	RentalMemoryMB int
+	CPUs           int
+	DiskGB         int
 	// GuestCores pins the VM to these host CPUs (one core type on a machine
 	// with big and little cores, ChooseGuestCPUs, unless HomeCores says they
 	// are the wider layout); nil: not pinned.
@@ -103,7 +110,8 @@ func (s Spec) QEMUBinary() string {
 // of less than 8 GB such as a small ARM board). On a unified-memory machine
 // this is ALSO the GPU's memory -- inside the VM, as on the bare machine, the
 // GPU works in the same pool the system does. VFIO pins every page of it for
-// the life of the VM. OSReserveMB comes off on top (a Windows host). 0 means the
+// the life of the VM. OSReserveMB comes off on top (a Windows host), and a
+// host's own ceiling (RentalMemoryMB) can make it smaller still. 0 means the
 // machine is too small (under 2 GB for the VM).
 func (s Spec) GuestMemoryMB() int {
 	floor := 4096
@@ -115,6 +123,9 @@ func (s Spec) GuestMemoryMB() int {
 		reserve = floor
 	}
 	m := s.TotalMemMB - reserve - s.OSReserveMB
+	if s.RentalMemoryMB > 0 && !s.Unified && s.RentalMemoryMB < m {
+		m = s.RentalMemoryMB
+	}
 	if m < 2048 {
 		return 0
 	}

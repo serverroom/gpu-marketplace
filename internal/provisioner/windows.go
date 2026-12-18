@@ -172,7 +172,7 @@ func detectWindows(osHost vmrt.Host, arch, dataDir, version string) *Provisioner
 	}
 	spec := vmrt.Spec{
 		Arch: arch, DataDir: WSLDataDir, TotalMemMB: f.TotalMemMB, OSReserveMB: WindowsOSReserveMB,
-		CPUs: f.CPUs, DiskGB: disk, SharedGPU: true, AgentVersion: version,
+		CPUs: f.CPUs, DiskGB: disk, SharedGPU: true, AgentVersion: version, RentalMemoryMB: RentalMemoryChoice(),
 	}
 	for _, g := range f.GPUs {
 		spec.GPUs = append(spec.GPUs, g.BusID)

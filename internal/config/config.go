@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -200,6 +201,47 @@ func SetRentalDiskGB(gb int) error {
 	}
 	data, _ := json.MarshalIndent(map[string]int{"rental_disk_gb": gb}, "", "  ")
 	return os.WriteFile(RentalDiskPath(), data, 0600)
+}
+
+// RentalMemoryPath is where the rental memory ceiling a host chose with
+// `gpu-agent setup --rental-memory-gb` is recorded.
+func RentalMemoryPath() string { return filepath.Join(ConfigDir(), "rental-memory.json") }
+
+// MaxRentalMemoryGB bounds what a host can record: more than any machine has.
+const MaxRentalMemoryGB = 1 << 16
+
+// RentalMemoryGB is the most memory the host lets a rental have, in GB; 0 when
+// it chose no ceiling (the agent's own: the machine's less a tenth).
+func RentalMemoryGB() int {
+	data, err := os.ReadFile(RentalMemoryPath())
+	if err != nil {
+		return 0
+	}
+	var rec struct {
+		GB int `json:"rental_memory_gb"`
+	}
+	if json.Unmarshal(data, &rec) != nil || rec.GB < 0 || rec.GB > MaxRentalMemoryGB {
+		return 0
+	}
+	return rec.GB
+}
+
+// SetRentalMemoryGB records the host's rental memory ceiling (0 forgets it).
+func SetRentalMemoryGB(gb int) error {
+	if gb <= 0 {
+		if err := os.Remove(RentalMemoryPath()); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	if gb > MaxRentalMemoryGB {
+		return errors.New("more memory than any machine has")
+	}
+	if err := os.MkdirAll(ConfigDir(), 0755); err != nil {
+		return err
+	}
+	data, _ := json.MarshalIndent(map[string]int{"rental_memory_gb": gb}, "", "  ")
+	return os.WriteFile(RentalMemoryPath(), data, 0600)
 }
 
 // SetStorageDir records dir as the storage directory ("" or DataDir forgets it).

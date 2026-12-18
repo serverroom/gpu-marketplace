@@ -332,6 +332,8 @@ func Detect(h vmrt.Host, goos, arch, dataDir, version string) *Provisioner {
 		TotalMemMB:  hostMemoryMB(h),
 		CPUs:        runtime.NumCPU(),
 		DiskGB:      rentalDiskGB(h, storage, RentalDiskChoice()),
+		// Unified is set further on; GuestMemoryMB leaves a unified machine's ceiling aside.
+		RentalMemoryMB: RentalMemoryChoice(),
 	}
 	spec.AgentVersion = version
 	if storage != dataDir {
@@ -542,6 +544,11 @@ func hostMemoryMB(h vmrt.Host) int {
 // --rental-disk-gb`, 0 when none. A variable so tests never read this
 // machine's configuration.
 var RentalDiskChoice = func() int { return config.RentalDiskGB() }
+
+// RentalMemoryChoice is the rental memory ceiling the host chose with
+// `gpu-agent setup --rental-memory-gb`, in MB, 0 when none. A variable so
+// tests never read this machine's configuration.
+var RentalMemoryChoice = func() int { return config.RentalMemoryGB() * 1024 }
 
 // defaultRentalDiskCapGB is the most a rental's disk is given unless the host
 // chooses a size of their own.

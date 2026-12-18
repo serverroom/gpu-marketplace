@@ -101,7 +101,8 @@ func detectMacOS(osHost vmrt.Host, arch, dataDir, version string) *Provisioner {
 	if disk < 0 {
 		disk = 0
 	}
-	spec := vmrt.Spec{Arch: arch, DataDir: MacVMDataDir, TotalMemMB: f.TotalMemMB, CPUs: f.CPUs, DiskGB: disk, AgentVersion: version}
+	spec := vmrt.Spec{Arch: arch, DataDir: MacVMDataDir, TotalMemMB: f.TotalMemMB, CPUs: f.CPUs, DiskGB: disk, AgentVersion: version,
+		RentalMemoryMB: RentalMemoryChoice()}
 
 	machine := f.Machine
 	if machine == nil {

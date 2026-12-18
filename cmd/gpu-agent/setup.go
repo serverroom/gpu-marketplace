@@ -91,6 +91,7 @@ func runSetup(svc service.Service, args []string) {
 	on := fs.Bool("on", false, "turn the automatic setup back on")
 	dataDir := fs.String("data-dir", "", "keep the rental base image and the rentals' disks on another disk, e.g. an NVMe on a board with a small eMMC (never an SD card)")
 	rentalDisk := fs.Int("rental-disk-gb", -1, "the disk a rental gets, in GB, at most what is free less 20 GB (0: the agent's choice, up to 500 GB)")
+	rentalMemory := fs.Int("rental-memory-gb", -1, "the most memory a rental gets, in GB, so the machine keeps the rest for its own system (0: the agent's choice, the machine's less a tenth)")
 	fs.Parse(args)
 
 	if !hostsRentals() {
@@ -109,6 +110,10 @@ func runSetup(svc service.Service, args []string) {
 	}
 	if *rentalDisk >= 0 {
 		runRentalDisk(svc, *rentalDisk)
+		return
+	}
+	if *rentalMemory >= 0 {
+		runRentalMemory(svc, *rentalMemory)
 		return
 	}
 	if *off || *on {
@@ -225,6 +230,54 @@ func runRentalDisk(svc service.Service, gb int) {
 	default:
 		fmt.Printf("Each rental gets a %d GB encrypted disk from the next rental on.\n", spec.DiskGB)
 	}
+	if _, err := svc.Status(); err == nil {
+		if err := service.Control(svc, "restart"); err == nil {
+			fmt.Println("The agent service was restarted, so the listing shows the new size.")
+		}
+	}
+}
+
+// minRentalMemoryGB is the least memory a host can give a rental.
+const minRentalMemoryGB = 4
+
+// rentalMemoryOutcome is what `setup --rental-memory-gb <gb>` tells the host a
+// rental now gets, given the spec as the agent now finds it.
+func rentalMemoryOutcome(spec vmrt.Spec, gb int) string {
+	got := float64(spec.GuestMemoryMB()) / 1024
+	switch {
+	case spec.Unified && gb > 0:
+		return fmt.Sprintf("Recorded, but this machine's GPU uses its memory pool, so a rental keeps the agent's own %.0f GB: the GPU's memory is that pool.", got)
+	case gb == 0:
+		return fmt.Sprintf("Each rental gets the agent's own memory again: %.0f GB (the machine's less a tenth).", got)
+	case got < float64(gb):
+		return fmt.Sprintf("Each rental gets %.0f GB: that is the most the agent gives on this machine, under the %d GB chosen.", got, gb)
+	default:
+		return fmt.Sprintf("Each rental gets %d GB of memory from the next rental on; the machine keeps the rest for its own system.", gb)
+	}
+}
+
+// runRentalMemory is `gpu-agent setup --rental-memory-gb <n>`: the most memory
+// a rental gets, chosen by the host so the machine keeps what its own system
+// uses (a laptop's desktop). It only lowers the agent's own figure, the
+// machine's less a tenth, and never applies on a unified-memory machine, whose
+// rental memory is its GPU's too. It counts from the next rental on; the
+// listing shows it once the agent reports again, so the service is restarted.
+func runRentalMemory(svc service.Service, gb int) {
+	if gb != 0 && gb < minRentalMemoryGB {
+		exitf("setup --rental-memory-gb: a rental needs at least %d GB (0 goes back to the agent's choice)", minRentalMemoryGB)
+	}
+	if gb > config.MaxRentalMemoryGB {
+		exitf("setup --rental-memory-gb: %d GB is more than any machine has", gb)
+	}
+	p := detectProvisioner()
+	if p.RentalPresent() {
+		exitf("a rental (or the leftover of one, or a test boot) is on this machine; change the rental memory once it is gone")
+	}
+	if err := config.SetRentalMemoryGB(gb); err != nil {
+		exitf("setup --rental-memory-gb: could not record it (%v)", err)
+	}
+	spec, _ := detectProvisioner().RuntimeSpec()
+	fmt.Println(rentalMemoryOutcome(spec, gb))
 	if _, err := svc.Status(); err == nil {
 		if err := service.Control(svc, "restart"); err == nil {
 			fmt.Println("The agent service was restarted, so the listing shows the new size.")

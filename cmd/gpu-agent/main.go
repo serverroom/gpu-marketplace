@@ -633,6 +633,7 @@ func printUsage() {
 	fmt.Println("  setup --off|--on Turn the automatic setup off or back on")
 	fmt.Println("  setup --data-dir Keep the rental image and disks on another disk (e.g. an NVMe; never an SD card)")
 	fmt.Println("  setup --rental-disk-gb  The disk each rental gets, in GB (0: the agent's choice, up to 500 GB)")
+	fmt.Println("  setup --rental-memory-gb  The most memory each rental gets, in GB (0: the agent's choice, the machine's less a tenth)")
 	fmt.Println("  update           Update the agent to the latest release (--version vX.Y.Z), going back by itself if it does not come up;")
 	fmt.Println("                   --auto off|on pauses or resumes the automatic updates")
 	fmt.Println("  serve off|on     Switch serving the inference API off on this machine, or leave it to the control panel;")
