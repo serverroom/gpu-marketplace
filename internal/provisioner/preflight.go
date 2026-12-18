@@ -332,7 +332,8 @@ func Detect(h vmrt.Host, goos, arch, dataDir, version string) *Provisioner {
 		TotalMemMB:  hostMemoryMB(h),
 		CPUs:        runtime.NumCPU(),
 		DiskGB:      rentalDiskGB(h, storage, RentalDiskChoice()),
-		// Unified is set further on; GuestMemoryMB leaves a unified machine's ceiling aside.
+		// GuestMemoryMB leaves a unified machine's ceiling aside once Unified is set below; Preflight reads it
+		// before that, which can only find a VM too small (fails closed).
 		RentalMemoryMB: RentalMemoryChoice(),
 	}
 	spec.AgentVersion = version
